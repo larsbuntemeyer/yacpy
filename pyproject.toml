@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yacpy"
+version = "0.0.1"
+description = "xESMF-style regridding of xarray data using YAC interpolation weights"
+requires-python = ">=3.9"
+# yac itself is installed from conda-forge together with its native libraries.
+dependencies = ["numpy", "scipy", "xarray"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
