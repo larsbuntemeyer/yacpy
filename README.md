@@ -62,3 +62,7 @@ Notes:
 - `dnn` needs an explicit distance, e.g. `yacpy.dnn(search_distance_type=yac.DNNSearchDistanceType.FIXED, search_distance=0.5)`.
 - `rbf` and `spmap` defaults give poor results on the test data; tune their parameters.
 - Only one YAC instance can be alive per process; `Regridder` releases it after reading the weights.
+
+## AI assistance
+
+AI was used to inspect the YAC Python API and to translate it into an interface similar and familiar to [xESMF](https://xesmf.readthedocs.io). The work was done with GitHub Copilot in VS Code (Claude Sonnet 5.5).
