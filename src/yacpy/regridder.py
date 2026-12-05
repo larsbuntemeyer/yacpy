@@ -1,6 +1,7 @@
 """Regrid xarray Datasets and DataArrays with YAC weights applied via scipy."""
 
 import itertools
+from types import SimpleNamespace
 
 import numpy as np
 import scipy.sparse as sp
@@ -119,10 +120,10 @@ def get_weights(src, tgt, stack, location="corner", periodic=None):
 
     Returns
     -------
-    raw : yac.RawInterpWeightsCSR
-        Weights in compressed sparse row form, one row per target point. Column indices refer
-        to a buffer YAC fills with the source points it needs, not to the source grid itself;
-        `Regridder` translates them.
+    raw : yac.RawInterpWeights
+        Weights as a list of source points per target point, with the target indices in
+        ``wgt_tgt_idx``. Source indices refer to a buffer YAC fills with the source points it
+        needs, not to the source grid itself; `Regridder` translates them.
     keep_alive : tuple
         The YAC instance, source and target fields and grids. They must stay alive while the
         fields are used, and only one YAC instance can exist per process, so release them
@@ -149,7 +150,9 @@ def get_weights(src, tgt, stack, location="corner", periodic=None):
                     use_raw_exchange=True)
     inst.enddef()
 
-    raw = tgt_field.get_raw_interp_weights_data_csr()
+    raw = tgt_field.get_raw_interp_weights_data()
+    if isinstance(raw, dict):
+        raw = SimpleNamespace(**raw)
     return raw, (inst, src_field, tgt_field, src_grid, tgt_grid)
 
 
@@ -256,9 +259,11 @@ class Regridder:
         if (used < 0).any():
             raise RuntimeError("YAC did not deliver all source indices")
 
-        indptr = raw.src_indptr.astype(np.int64)
-        n_tgt = indptr.size - 1
-        matrix = sp.csr_matrix((raw.weights, used, indptr), shape=(n_tgt, self.n_src))
+        n_tgt = int(np.prod(self.tgt_shape))
+        rows = np.repeat(
+            raw.wgt_tgt_idx.astype(np.int64), raw.num_src_per_tgt.astype(np.int64)
+        )
+        matrix = sp.csr_matrix((raw.weights, (rows, used)), shape=(n_tgt, self.n_src))
         if post_mask_source == "domain_edge":
             edge = np.zeros([src.sizes[d] for d in self.src_dims], dtype=bool)
             edge[[0, -1], :] = True

@@ -29,6 +29,7 @@ nav:
   - Examples:
       - Rectilinear grids: examples/rectilinear_grid.ipynb
       - Basic usage and curvilinear grids: examples/curvilinear_example.ipynb
+      - Interpolation stacks: examples/interpolation_stacks.ipynb
       - yacpy vs xESMF: examples/benchmark_xesmf.ipynb
   - API reference: api.md
 

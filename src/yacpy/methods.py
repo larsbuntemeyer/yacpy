@@ -55,7 +55,8 @@ def hcsbb(*args, **kwargs):
 
 
 def spmap(*args, **kwargs):
-    """Source-point mapping."""
+    """Source-point mapping; ``spread_distance`` is in radians here (degrees in YAC YAML files)."""
+
     return Step("spmap", args, kwargs)
 
 

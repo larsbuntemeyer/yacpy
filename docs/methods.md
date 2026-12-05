@@ -32,6 +32,10 @@ Pass a list to chain methods. Later steps fill the targets that earlier steps co
 regridder = yacpy.Regridder(src, tgt, [yacpy.average(), yacpy.creep()])
 ```
 
+## Interpolation stacks
+
+The `method` argument of `Regridder` is a YAC *interpolation stack*: an ordered list of methods. All target points go to the first method, and the points it cannot handle go to the next one, until the end of the stack. A single method is a stack of one. The [interpolation stacks example](examples/interpolation_stacks.ipynb) builds the four stacks of the YAC documentation, from `yacpy` methods and from the YAML of the YAC documentation (`yac.InterpolationStack.from_string_yaml`). It also notes two differences: YAC 3.22.1 rejects `enforced_conservation` for second-order conservative remapping, and `spread_distance` of `spmap` is in radians in Python but in degrees in YAML.
+
 ## Where the data live
 
 `location="corner"` treats the data as living on the grid points, `location="cell"` at the cell centres. `conservative`, `ncc` and `spmap` need `"cell"`; asking for `conservative` with `"corner"` raises an error, because YAC would otherwise abort the whole process.
