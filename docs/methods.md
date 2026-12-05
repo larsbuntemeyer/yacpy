@@ -44,9 +44,10 @@ The `method` argument of `Regridder` is a YAC *interpolation stack*: an ordered 
 
 The input and output grids are datasets with `lon` and `lat` coordinates in degrees:
 
-- 1D `lon` and `lat` describe a rectilinear grid.
+- 1D `lon` and `lat` along different dimensions describe a rectilinear grid.
 - 2D `lon` and `lat` with identical dimensions describe a curvilinear grid. The dimensions can have any name.
-- `lon_b` and `lat_b` give the cell bounds, as in xESMF. They are needed for `location="cell"` on 2D grids; on 1D grids they are derived from the cell centres if missing.
+- 1D `lon` and `lat` along the *same* dimension describe an unstructured grid, a list of points. It also needs a variable `cell_vertices` with dimensions `(cell, nv)`, which holds for each cell the indices of its vertices (starting at 0, `-1` pads shorter rows). With `location="corner"` the vertices are the `lon`/`lat` points themselves. With `location="cell"`, `lon` and `lat` are the cell centres and the vertices are given by `lon_b` and `lat_b`. See the [unstructured grid example](examples/unstructured_grid.ipynb).
+- `lon_b` and `lat_b` give the cell bounds, as in xESMF. They are needed for `location="cell"` on 2D grids; on 1D rectilinear grids they are derived from the cell centres if missing.
 
 `yacpy.grid_global` makes a global grid with 2D centres and bounds, like `xe.util.grid_global`.
 

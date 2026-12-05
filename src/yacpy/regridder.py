@@ -38,9 +38,18 @@ def grid_global(d_lon, d_lat):
     )
 
 
-def _spatial_dims(ds):
-    """Dimension names of the horizontal grid, ordered (y, x)."""
+def _is_unstructured(ds):
+    """Whether ``lon`` and ``lat`` are 1D along the same dimension (a list of points)."""
     lon, lat = ds["lon"], ds["lat"]
+    return lon.ndim == 1 and lat.ndim == 1 and lon.dims == lat.dims
+
+
+def _spatial_dims(ds):
+    """Dimension names of the horizontal grid, ordered (y, x), or (cell,) if unstructured."""
+
+    lon, lat = ds["lon"], ds["lat"]
+    if _is_unstructured(ds):
+        return (lon.dims[0],)
     if lon.ndim == 1 and lat.ndim == 1:
         return lat.dims[0], lon.dims[0]
     if lon.ndim == 2 and lon.dims == lat.dims:
@@ -67,14 +76,53 @@ def _is_global(lon):
 
 
 def _resolve_periodic(ds, periodic):
+    if _is_unstructured(ds):
+        return False
     if periodic is not None:
         return bool(periodic)
     lon = ds["lon"]
     return lon.ndim == 1 and _is_global(lon.values.astype(float))
 
 
+def _unstructured_grid(name, ds, location):
+    """Define an unstructured YAC grid from ``cell_vertices`` and return it with its points."""
+    if "cell_vertices" not in ds:
+        raise ValueError("unstructured grids need a 'cell_vertices' variable")
+    x, y = np.deg2rad(ds["lon"].values.astype(float)), np.deg2rad(
+        ds["lat"].values.astype(float)
+    )
+    connectivity = np.asarray(ds["cell_vertices"].values)
+    if connectivity.ndim != 2:
+        raise ValueError(
+            "'cell_vertices' must have dimensions (cell, vertices per cell)"
+        )
+    valid = connectivity >= 0  # negative entries pad cells with fewer vertices
+    if location == "corner":
+        vertex_x, vertex_y, loc = x, y, yac.Location.CORNER
+    else:
+        if "lon_b" not in ds or "lat_b" not in ds:
+            raise ValueError(
+                "location='cell' on unstructured grids needs lon_b/lat_b vertices"
+            )
+        if x.size != connectivity.shape[0]:
+            raise ValueError("location='cell' needs one lon/lat point per cell")
+        vertex_x = np.deg2rad(ds["lon_b"].values.astype(float))
+        vertex_y = np.deg2rad(ds["lat_b"].values.astype(float))
+        loc = yac.Location.CELL
+    grid = yac.UnstructuredGrid(
+        name,
+        valid.sum(axis=1).astype(np.intc),
+        vertex_x,
+        vertex_y,
+        connectivity[valid].astype(np.intc),
+    )
+    return grid, grid.def_points(loc, x, y)
+
+
 def _grid_points(name, ds, location, periodic=None):
     """Define the YAC grid for ``ds`` and return it with its points."""
+    if _is_unstructured(ds):
+        return _unstructured_grid(name, ds, location)
     lon = ds["lon"].values.astype(float)
     x, y = np.deg2rad(lon), np.deg2rad(ds["lat"].values.astype(float))
     periodic = _resolve_periodic(ds, periodic)
@@ -166,11 +214,15 @@ class Regridder:
     Parameters
     ----------
     src, tgt : xarray.Dataset
-        Input and output grids. They need ``lon`` and ``lat`` coordinates in degrees, either both
-        1D (rectilinear grid) or both 2D with identical dimensions (curvilinear grid; the
-        dimensions can have any name, for example ``y`` and ``x``). Cell bounds ``lon_b`` and
-        ``lat_b`` are used if present, like in xESMF; they are required for ``location="cell"``
-        on 2D grids. A variable called ``mask`` in ``tgt`` excludes points where it is 0.
+        Input and output grids. They need ``lon`` and ``lat`` coordinates in degrees. Both 1D
+        along different dimensions is a rectilinear grid; both 2D with identical dimensions is a
+        curvilinear grid (the dimensions can have any name, for example ``y`` and ``x``); both 1D
+        along the same dimension is an unstructured grid, which also needs a ``cell_vertices``
+        variable with dimensions ``(cell, nv)`` holding the vertex indices of each cell (``-1``
+        pads shorter rows). Cell bounds ``lon_b`` and ``lat_b`` are used if present, like in
+        xESMF; they are required for ``location="cell"`` on 2D and unstructured grids (there they
+        are the vertex coordinates). A variable called ``mask`` in ``tgt`` excludes points where
+        it is 0.
     method : yacpy.methods.Step, sequence of Step, or yac.InterpolationStack
         The interpolation method, for example ``yacpy.nnn()`` or ``yacpy.conservative()``. A
         sequence is tried in order, and later steps fill the targets earlier steps cannot,
@@ -244,6 +296,11 @@ class Regridder:
         self.n_src = int(np.prod(self.src_shape))
         self.tgt_shape = tuple(tgt.sizes[d] for d in self.tgt_dims)
         self.tgt_coords = {"lon": tgt["lon"].variable, "lat": tgt["lat"].variable}
+        self.unstructured = _is_unstructured(src)
+        if post_mask_source and len(self.src_shape) != 2:
+            raise ValueError(
+                "post_mask_source needs a source grid with two horizontal dimensions"
+            )
         raw, (inst, src_field, tgt_field, *_) = get_weights(
             src, tgt, build_stack(method), location, self.periodic
         )
@@ -288,13 +345,14 @@ class Regridder:
             start += int(count)
 
     def __repr__(self):
+        periodic = "n/a (unstructured grid)" if self.unstructured else self.periodic
         return (
             "yacpy Regridder\n"
             f"Regridding method:          {self.method}\n"
             f"Data location:              {self.location}\n"
             f"Input grid shape:           {self.src_shape}\n"
             f"Output grid shape:          {self.tgt_shape}\n"
-            f"Periodic in longitude?      {self.periodic}"
+            f"Periodic in longitude?      {periodic}"
         )
 
     def target_mask(self):
@@ -305,7 +363,7 @@ class Regridder:
 
     def _apply(self, da):
         da = da.transpose(..., *self.src_dims)
-        lead = da.shape[:-2]
+        lead = da.shape[: da.ndim - len(self.src_dims)]
         dtype = da.dtype if np.issubdtype(da.dtype, np.floating) else np.float64
         out = da.values.reshape(-1, self.n_src) @ self.matrix.T
         out[:, self.fill_mask] = self.fill[self.fill_mask]
@@ -317,14 +375,18 @@ class Regridder:
         return xr.DataArray(self._apply(da), dims=dims, name=da.name, attrs=attrs)
 
     def _kept_coords(self, obj):
+        # The grid definition of the source does not belong on the output.
+        grid_vars = {"lon_b", "lat_b", "cell_vertices"}
         return {
-            k: v for k, v in obj.coords.items() if not set(v.dims) & set(self.src_dims)
+            k: v
+            for k, v in obj.coords.items()
+            if k not in grid_vars and not set(v.dims) & set(self.src_dims)
         }
 
     def __call__(self, obj, keep_attrs=False):
         """Regrid a ``DataArray`` or ``Dataset``.
 
-        The two horizontal dimensions must be the last ones; other dimensions are kept.
+        The horizontal dimensions must be the last ones; other dimensions are kept.
 
         Parameters
         ----------
@@ -338,6 +400,7 @@ class Regridder:
         xarray.DataArray or xarray.Dataset
             Data on the target grid, with the target ``lon`` and ``lat`` coordinates.
         """
+
         if isinstance(obj, xr.DataArray):
             out = self._regrid_da(obj, keep_attrs)
             return out.assign_coords({**self._kept_coords(obj), **self.tgt_coords})
