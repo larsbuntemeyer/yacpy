@@ -1,0 +1,57 @@
+# Methods and xESMF
+
+`yacpy` mirrors the usage of [xESMF](https://xesmf.readthedocs.io): build a regridder from two grids, then call it on a `Dataset` or `DataArray`. The difference is the method argument, which describes a YAC interpolation instead of an ESMF method name.
+
+## Choosing a method
+
+| xESMF method | yacpy | `location` | Note |
+|---|---|---|---|
+| `bilinear` | `yacpy.average(yac.AverageReductionType.AVG_BARY)` | `"corner"` | YAC has no bilinear method; barycentric weights are the closest. |
+| `nearest_s2d` | `yacpy.nnn()` | `"corner"` | |
+| `conservative` | `yacpy.conservative()` | `"cell"` | Needs cell bounds. |
+
+Other YAC methods are available too: `average`, `dnn`, `ncc`, `rbf`, `hcsbb`, `spmap`, `creep`, `fixed`, `check` and `user_file`. See the [API reference](api.md) for the arguments, which are passed on to YAC unchanged.
+
+```python
+import yac
+import yacpy
+
+regridder = yacpy.Regridder(src, tgt, yacpy.nnn())
+out = regridder(src)
+```
+
+Pass a list to chain methods. Later steps fill the targets that earlier steps could not:
+
+```python
+regridder = yacpy.Regridder(src, tgt, [yacpy.average(), yacpy.creep()])
+```
+
+## Where the data live
+
+`location="corner"` treats the data as living on the grid points, `location="cell"` at the cell centres. `conservative`, `ncc` and `spmap` need `"cell"`; asking for `conservative` with `"corner"` raises an error, because YAC would otherwise abort the whole process.
+
+## Grids
+
+The input and output grids are datasets with `lon` and `lat` coordinates in degrees:
+
+- 1D `lon` and `lat` describe a rectilinear grid.
+- 2D `lon` and `lat` with identical dimensions describe a curvilinear grid. The dimensions can have any name.
+- `lon_b` and `lat_b` give the cell bounds, as in xESMF. They are needed for `location="cell"` on 2D grids; on 1D grids they are derived from the cell centres if missing.
+
+`yacpy.grid_global` makes a global grid with 2D centres and bounds, like `xe.util.grid_global`.
+
+## Masks and unmapped points
+
+Target points that no source point covers are NaN. xESMF needs `unmapped_to_nan=True` for this; here it is always on.
+
+A variable called `mask` in the target dataset excludes points where it is 0. `regridder.target_mask()` returns 1 where a target point receives data, similar to `xe.smm.gen_mask_from_weights`.
+
+`post_mask_source="domain_edge"` removes the weights of the outermost source points, which stops nearest-neighbour interpolation from extrapolating beyond a regional source grid.
+
+## Differences from xESMF
+
+- No `periodic` argument: 1D grids are periodic in longitude, except with `location="cell"` and explicit `lon_b`. 2D grids are never periodic.
+- No `locstream` input, weight files (`filename`, `reuse_weights`) or `skipna`.
+- `dnn` needs an explicit distance, for example `yacpy.dnn(search_distance_type=yac.DNNSearchDistanceType.FIXED, search_distance=0.5)`.
+- The defaults of `rbf` and `spmap` gave poor results on a global test field; tune their parameters.
+- Only one YAC instance can exist per process. `Regridder` releases it once the weights have been read, so regridders can be created one after the other.

@@ -2,6 +2,8 @@
 
 xESMF-style regridding of xarray data using [YAC](https://dkrz-sw.gitlab-pages.dkrz.de/yac/) interpolation weights.
 
+Documentation: https://larsbuntemeyer.github.io/yacpy/
+
 YAC computes the weights; `yacpy` reads them out and applies them as a sparse matrix with scipy.
 
 ## Install

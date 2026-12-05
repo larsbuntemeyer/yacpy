@@ -79,10 +79,33 @@ def _grid_points(name, ds, location):
 
 
 def get_weights(src, tgt, stack, location="corner"):
-    """Couple src to tgt in YAC and return its raw CSR weights plus objects to keep alive.
+    """Let YAC compute the interpolation weights between two grids.
 
-    ``location`` is ``"corner"`` (data at grid vertices) or ``"cell"`` (data at cell centres).
+    Low-level helper behind `Regridder`. It sets up a YAC coupling between the grids and
+    returns the raw weights as YAC reports them, before they are turned into a sparse matrix.
+
+    Parameters
+    ----------
+    src, tgt : xarray.Dataset
+        Source and target grids with ``lon`` and ``lat`` coordinates in degrees, as for
+        `Regridder`.
+    stack : yac.InterpolationStack
+        The interpolation method, see `yacpy.build_stack`.
+    location : {"corner", "cell"}, default "corner"
+        Whether the data live on the grid points (``"corner"``) or at cell centres (``"cell"``).
+
+    Returns
+    -------
+    raw : yac.RawInterpWeightsCSR
+        Weights in compressed sparse row form, one row per target point. Column indices refer
+        to a buffer YAC fills with the source points it needs, not to the source grid itself;
+        `Regridder` translates them.
+    keep_alive : tuple
+        The YAC instance, source and target fields and grids. They must stay alive while the
+        fields are used, and only one YAC instance can exist per process, so release them
+        before calling this function again.
     """
+
     yac.def_calendar(yac.Calendar.PROLEPTIC_GREGORIAN)
     inst = yac.YAC()
     inst.def_datetime("2000-01-01T00:00:00", "2000-01-01T00:00:10")
@@ -108,15 +131,62 @@ def get_weights(src, tgt, stack, location="corner"):
 
 
 class Regridder:
-    """Regrid data from the ``src`` grid to the ``tgt`` grid.
+    """Regrid data from one grid to another, with weights computed by YAC.
 
-    Grids are datasets with ``lon``/``lat`` in degrees, either 1D (rectilinear) or 2D (curvilinear,
-    dimensions given by the coordinates). Cell bounds ``lon_b``/``lat_b`` are used if present.
-    ``method`` is a ``yacpy.methods`` step, a sequence of steps, or a ``yac.InterpolationStack``.
-    ``location`` is ``"corner"`` or ``"cell"``; conservative remapping requires ``"cell"``.
-    Targets that no source point covers are NaN. A ``mask`` variable on ``tgt`` (0 = excluded) sets
-    those targets to NaN. ``post_mask_source="domain_edge"`` drops the weights of source points on
-    the outer edge of the source grid, which avoids nearest-neighbour extrapolation outside it.
+    Works like `xesmf.Regridder`: build the regridder once from the two grids, then call it on
+    a `xarray.Dataset` or `xarray.DataArray` as often as needed. The interpolation weights are
+    computed by YAC, stored as a scipy sparse matrix and applied with a matrix product.
+
+    Parameters
+    ----------
+    src, tgt : xarray.Dataset
+        Input and output grids. They need ``lon`` and ``lat`` coordinates in degrees, either both
+        1D (rectilinear grid) or both 2D with identical dimensions (curvilinear grid; the
+        dimensions can have any name, for example ``y`` and ``x``). Cell bounds ``lon_b`` and
+        ``lat_b`` are used if present, like in xESMF; they are required for ``location="cell"``
+        on 2D grids. A variable called ``mask`` in ``tgt`` excludes points where it is 0.
+    method : yacpy.methods.Step, sequence of Step, or yac.InterpolationStack
+        The interpolation method, for example ``yacpy.nnn()`` or ``yacpy.conservative()``. A
+        sequence is tried in order, and later steps fill the targets earlier steps cannot,
+        for example ``[yacpy.average(), yacpy.creep()]``. YAC has no bilinear method; the
+        closest is ``yacpy.average(yac.AverageReductionType.AVG_BARY)``.
+    location : {"corner", "cell"}, default "corner"
+        Where the data live: on the grid points (``"corner"``, what xESMF does for bilinear and
+        nearest-neighbour) or at the cell centres (``"cell"``, what xESMF does for
+        conservative). ``conservative`` requires ``"cell"``.
+    post_mask_source : {None, "domain_edge"}, default None
+        With ``"domain_edge"``, the weights of the outermost source points are removed after
+        they are computed. This stops nearest-neighbour interpolation from extrapolating beyond
+        a regional source grid, at the cost of losing the data at the edge. Same as in xESMF.
+
+    Attributes
+    ----------
+    matrix : scipy.sparse.csr_matrix
+        The weights, with shape (number of target points, number of source points).
+
+    Notes
+    -----
+    Target points that no source point covers are NaN. xESMF needs ``unmapped_to_nan=True`` for
+    this; here it is always the case. Source values that are NaN propagate to every target
+    point that uses them.
+
+    1D grids are treated as periodic in longitude (xESMF: ``periodic=True``), except with
+    ``location="cell"`` and explicit ``lon_b``; 2D grids are never periodic. Not supported:
+    ``locstream`` input, weight files (``filename``, ``reuse_weights``), and ``skipna``.
+
+    Only one YAC instance can exist per process. It is released once the weights have been
+    read, so several regridders can be created one after the other.
+
+    Examples
+    --------
+    >>> import yac, yacpy
+    >>> src, tgt = yacpy.make_ds(72, 37), yacpy.make_ds(36, 19)
+    >>> regridder = yacpy.Regridder(src, tgt, yacpy.nnn())
+    >>> out = regridder(src)
+
+    Conservative regridding needs data at cell centres:
+
+    >>> regridder = yacpy.Regridder(src, tgt, yacpy.conservative(), location="cell")
     """
 
     def __init__(self, src, tgt, method, location="corner", post_mask_source=None):

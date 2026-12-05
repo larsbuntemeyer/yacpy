@@ -1,0 +1,57 @@
+site_name: yacpy
+site_description: xESMF-style regridding of xarray data using YAC interpolation weights
+site_url: https://larsbuntemeyer.github.io/yacpy/
+repo_url: https://github.com/larsbuntemeyer/yacpy
+repo_name: larsbuntemeyer/yacpy
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - content.code.copy
+    - navigation.top
+    - search.suggest
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Methods and xESMF: methods.md
+  - Examples:
+      - Basic usage and curvilinear grids: examples/example.ipynb
+      - yacpy vs xESMF: examples/benchmark_xesmf.ipynb
+  - API reference: api.md
+
+plugins:
+  - search
+  - mkdocs-jupyter:
+      execute: false
+      include_source: true
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            merge_init_into_class: true
+            show_root_heading: true
+            show_source: false
+            members_order: source
+
+markdown_extensions:
+  - admonition
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
