@@ -16,6 +16,8 @@ conda activate yac
 pip install -e . --no-deps
 ```
 
+Many big thanks to [Joseph H Kennedy]https://github.com/jhkennedy for making yac (and yaxt) available through conda!
+
 ## Example
 
 ```python
