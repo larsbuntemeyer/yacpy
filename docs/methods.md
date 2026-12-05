@@ -20,6 +20,12 @@ regridder = yacpy.Regridder(src, tgt, yacpy.nnn())
 out = regridder(src)
 ```
 
+## Bilinear
+
+YAC has no bilinear method. The closest is `average` with barycentric weights. According to the [YAC documentation](https://dkrz-sw.gitlab-pages.dkrz.de/yac/d0/d3a/interp_method_avg.html), it first splits the source cell into triangles, finds the triangle that contains the target point, and computes the weights from the point's barycentric coordinates in that triangle. YAC works with grids made of arbitrary polygons, such as unstructured meshes, while bilinear interpolation is defined on quadrilaterals. The YAC documentation does not say why there is no bilinear method.
+
+On a rectangular cell, barycentric and bilinear weights are not the same. On the real air temperature field of the [rectilinear example](examples/rectilinear_grid.ipynb) the two differ by up to about 2.4 K, while on a smooth test field both have the same error.
+
 Pass a list to chain methods. Later steps fill the targets that earlier steps could not:
 
 ```python
