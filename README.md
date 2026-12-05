@@ -1,6 +1,7 @@
 # yacpy
 
-> **Warning: prototype.** This project is an early prototype. The API may change without notice, there is no automated test suite yet, and the results have only been checked on test cases and the example notebooks. Validate the output against a reference, for example xESMF, before relying on it for real work.
+> [!WARNING]
+> This project is an early prototype. The API may change without notice, there is no automated test suite yet, and the results have > only been checked on test cases and the example notebooks. Validate the output against a reference, for example xESMF, before relying on it for real work.
 
 xESMF-style regridding of xarray data using [YAC](https://dkrz-sw.gitlab-pages.dkrz.de/yac/) interpolation weights.
 
