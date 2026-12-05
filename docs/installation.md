@@ -1,6 +1,6 @@
 # Installation
 
-`yacpy` needs the YAC library and its Python bindings. They are installed from conda-forge ((Many big thanks to [Joseph H Kennedy](https://github.com/jhkennedy) for making this possible) together with YAxt and MPI, so create a conda environment first:
+`yacpy` needs the YAC library and its Python bindings. They are installed from conda-forge (Many big thanks to [Joseph H Kennedy](https://github.com/jhkennedy) for making this possible) together with YAxt and MPI, so create a conda environment first:
 
 ```bash
 conda create -n yac -c conda-forge yac yaxt numpy scipy xarray
