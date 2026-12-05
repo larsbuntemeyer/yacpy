@@ -28,6 +28,21 @@ out = regridder(src)          # xarray.Dataset on the target grid
 
 Datasets need `lat` and `lon` coordinates (degrees); other dimensions are kept.
 
+## Curvilinear grids
+
+`lon`/`lat` can also be 2D (any dimension names), for source and target. Pass `lon_b`/`lat_b` cell bounds for `location="cell"`. Targets no source covers are NaN. This mirrors the [xESMF curvilinear example](https://xesmf.readthedocs.io/en/stable/notebooks/Curvilinear_grid.html):
+
+```python
+import xarray as xr, yac, yacpy
+
+ds = xr.tutorial.open_dataset("rasm").rename({"xc": "lon", "yc": "lat"})
+ds_out = yacpy.grid_global(5, 4)  # 2D lon/lat and lon_b/lat_b
+regridder = yacpy.Regridder(ds, ds_out, yacpy.average(yac.AverageReductionType.AVG_BARY))
+tair_out = regridder(ds["Tair"])  # DataArrays and Datasets both work
+```
+
+The demo data needs `pooch`, `netcdf4` and `cftime`.
+
 ## Methods
 
 Each step mirrors the matching `yac.InterpolationStack.add_*` and passes its arguments through to YAC:
