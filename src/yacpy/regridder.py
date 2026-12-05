@@ -57,28 +57,48 @@ def _edges(centers, cyclic):
     return np.concatenate([[centers[0] - half], mid, [centers[-1] + half]])
 
 
-def _grid_points(name, ds, location):
+def _is_global(lon):
+    """Whether 1D longitudes in degrees cover the full circle."""
+    if lon.size < 2:
+        return False
+    step = abs(np.diff(lon).mean())
+    return bool(abs(abs(lon[-1] - lon[0]) + step - 360.0) < 0.1 * step)
+
+
+def _resolve_periodic(ds, periodic):
+    if periodic is not None:
+        return bool(periodic)
+    lon = ds["lon"]
+    return lon.ndim == 1 and _is_global(lon.values.astype(float))
+
+
+def _grid_points(name, ds, location, periodic=None):
     """Define the YAC grid for ``ds`` and return it with its points."""
-    x, y = np.deg2rad(ds["lon"].values), np.deg2rad(ds["lat"].values)
+    lon = ds["lon"].values.astype(float)
+    x, y = np.deg2rad(lon), np.deg2rad(ds["lat"].values.astype(float))
+    periodic = _resolve_periodic(ds, periodic)
     if location == "corner":
-        vertices, cyclic, loc = (x, y), [True, False], yac.Location.CORNER
+        vertices, cyclic, loc = (x, y), [periodic, False], yac.Location.CORNER
     elif "lon_b" in ds.coords or "lon_b" in ds:
         vertices = (np.deg2rad(ds["lon_b"].values), np.deg2rad(ds["lat_b"].values))
         cyclic, loc = [False, False], yac.Location.CELL
     elif x.ndim == 1:
-        vertices = (_edges(x, True), np.clip(_edges(y, False), -np.pi / 2, np.pi / 2))
-        cyclic, loc = [True, False], yac.Location.CELL
+        vertices = (
+            _edges(x, periodic),
+            np.clip(_edges(y, False), -np.pi / 2, np.pi / 2),
+        )
+        cyclic, loc = [periodic, False], yac.Location.CELL
     else:
         raise ValueError("location='cell' on 2D grids needs lon_b/lat_b bounds")
 
     if x.ndim == 1:
         grid = yac.Reg2dGrid(name, *vertices, cyclic=cyclic)
     else:
-        grid = yac.Curve2dGrid(name, *vertices, cyclic=[False, False])
+        grid = yac.Curve2dGrid(name, *vertices, cyclic=cyclic)
     return grid, grid.def_points(loc, x, y)
 
 
-def get_weights(src, tgt, stack, location="corner"):
+def get_weights(src, tgt, stack, location="corner", periodic=None):
     """Let YAC compute the interpolation weights between two grids.
 
     Low-level helper behind `Regridder`. It sets up a YAC coupling between the grids and
@@ -93,6 +113,9 @@ def get_weights(src, tgt, stack, location="corner"):
         The interpolation method, see `yacpy.build_stack`.
     location : {"corner", "cell"}, default "corner"
         Whether the data live on the grid points (``"corner"``) or at cell centres (``"cell"``).
+    periodic : bool, optional
+        Whether the 1D source grid wraps around in longitude. By default it is detected from
+        the longitudes.
 
     Returns
     -------
@@ -115,7 +138,7 @@ def get_weights(src, tgt, stack, location="corner"):
     uid = next(_counter)
     src_name, tgt_name = f"src_grid_{uid}", f"tgt_grid_{uid}"
 
-    src_grid, src_pts = _grid_points(src_name, src, location)
+    src_grid, src_pts = _grid_points(src_name, src, location, periodic)
     tgt_grid, tgt_pts = _grid_points(tgt_name, tgt, location)
     src_field = yac.Field.create("f", src_comp, src_pts, 1, "1", yac.TimeUnit.SECOND)
     tgt_field = yac.Field.create("f", tgt_comp, tgt_pts, 1, "1", yac.TimeUnit.SECOND)
@@ -158,21 +181,27 @@ class Regridder:
         With ``"domain_edge"``, the weights of the outermost source points are removed after
         they are computed. This stops nearest-neighbour interpolation from extrapolating beyond
         a regional source grid, at the cost of losing the data at the edge. Same as in xESMF.
+    periodic : bool, optional
+        Whether the 1D source grid wraps around in longitude, like ``periodic`` in xESMF. By
+        default this is detected: a grid is periodic if its longitudes cover the full circle.
+        2D grids are never periodic.
 
     Attributes
     ----------
     matrix : scipy.sparse.csr_matrix
         The weights, with shape (number of target points, number of source points).
+    periodic : bool
+        Whether the source grid was treated as periodic in longitude.
 
     Notes
     -----
     Target points that no source point covers are NaN. xESMF needs ``unmapped_to_nan=True`` for
     this; here it is always the case. Source values that are NaN propagate to every target
-    point that uses them.
+    point that uses them. The output keeps the floating point precision of the input.
 
-    1D grids are treated as periodic in longitude (xESMF: ``periodic=True``), except with
-    ``location="cell"`` and explicit ``lon_b``; 2D grids are never periodic. Not supported:
-    ``locstream`` input, weight files (``filename``, ``reuse_weights``), and ``skipna``.
+    Calling the regridder with ``keep_attrs=True`` keeps the attributes of the input; the
+    output always gets a ``regrid_method`` attribute. Not supported: ``locstream`` input,
+    weight files (``filename``, ``reuse_weights``), and ``skipna``.
 
     Only one YAC instance can exist per process. It is released once the weights have been
     read, so several regridders can be created one after the other.
@@ -189,23 +218,32 @@ class Regridder:
     >>> regridder = yacpy.Regridder(src, tgt, yacpy.conservative(), location="cell")
     """
 
-    def __init__(self, src, tgt, method, location="corner", post_mask_source=None):
+    def __init__(
+        self, src, tgt, method, location="corner", post_mask_source=None, periodic=None
+    ):
         if location not in ("corner", "cell"):
             raise ValueError(f"location must be 'corner' or 'cell', got {location!r}")
         if post_mask_source not in (None, "domain_edge"):
             raise ValueError(f"post_mask_source must be None or 'domain_edge', got {post_mask_source!r}")
         if isinstance(method, yac.InterpolationStack):
             steps = []
+            self.method = "custom interpolation stack"
         else:
-            steps = [method] if isinstance(method, Step) else method
+            steps = [method] if isinstance(method, Step) else list(method)
+            self.method = "+".join(s.method for s in steps)
+        self.location = location
+        self.periodic = _resolve_periodic(src, periodic)
         if location != "cell" and any(getattr(s, "method", None) == "conservative" for s in steps):
             raise ValueError("conservative remapping requires location='cell'")
         self.src_dims = _spatial_dims(src)
         self.tgt_dims = _spatial_dims(tgt)
-        self.n_src = int(np.prod([src.sizes[d] for d in self.src_dims]))
+        self.src_shape = tuple(src.sizes[d] for d in self.src_dims)
+        self.n_src = int(np.prod(self.src_shape))
         self.tgt_shape = tuple(tgt.sizes[d] for d in self.tgt_dims)
         self.tgt_coords = {"lon": tgt["lon"].variable, "lat": tgt["lat"].variable}
-        raw, (inst, src_field, tgt_field, *_) = get_weights(src, tgt, build_stack(method), location)
+        raw, (inst, src_field, tgt_field, *_) = get_weights(
+            src, tgt, build_stack(method), location, self.periodic
+        )
 
         # The buffer YAC fills holds only the source points the target needs; send 1-based global
         # indices to learn which grid point each slot corresponds to. The receive has to be posted
@@ -244,6 +282,16 @@ class Regridder:
             self.fill_mask[idx] = True
             start += int(count)
 
+    def __repr__(self):
+        return (
+            "yacpy Regridder\n"
+            f"Regridding method:          {self.method}\n"
+            f"Data location:              {self.location}\n"
+            f"Input grid shape:           {self.src_shape}\n"
+            f"Output grid shape:          {self.tgt_shape}\n"
+            f"Periodic in longitude?      {self.periodic}"
+        )
+
     def target_mask(self):
         """1 where a target point receives data, else 0, shaped like the target grid."""
         return xr.DataArray(
@@ -253,26 +301,47 @@ class Regridder:
     def _apply(self, da):
         da = da.transpose(..., *self.src_dims)
         lead = da.shape[:-2]
+        dtype = da.dtype if np.issubdtype(da.dtype, np.floating) else np.float64
         out = da.values.reshape(-1, self.n_src) @ self.matrix.T
         out[:, self.fill_mask] = self.fill[self.fill_mask]
-        return out.reshape(*lead, *self.tgt_shape)
+        return out.astype(dtype, copy=False).reshape(*lead, *self.tgt_shape)
 
-    def _regrid_da(self, da):
+    def _regrid_da(self, da, keep_attrs):
         dims = (*[d for d in da.dims if d not in self.src_dims], *self.tgt_dims)
-        return xr.DataArray(self._apply(da), dims=dims, name=da.name, attrs=da.attrs)
+        attrs = {**(da.attrs if keep_attrs else {}), "regrid_method": self.method}
+        return xr.DataArray(self._apply(da), dims=dims, name=da.name, attrs=attrs)
 
     def _kept_coords(self, obj):
         return {
             k: v for k, v in obj.coords.items() if not set(v.dims) & set(self.src_dims)
         }
 
-    def __call__(self, obj):
+    def __call__(self, obj, keep_attrs=False):
+        """Regrid a ``DataArray`` or ``Dataset``.
+
+        The two horizontal dimensions must be the last ones; other dimensions are kept.
+
+        Parameters
+        ----------
+        obj : xarray.DataArray or xarray.Dataset
+            Data on the source grid.
+        keep_attrs : bool, default False
+            Keep the attributes of the input.
+
+        Returns
+        -------
+        xarray.DataArray or xarray.Dataset
+            Data on the target grid, with the target ``lon`` and ``lat`` coordinates.
+        """
         if isinstance(obj, xr.DataArray):
-            out = self._regrid_da(obj)
+            out = self._regrid_da(obj, keep_attrs)
             return out.assign_coords({**self._kept_coords(obj), **self.tgt_coords})
         data = {
-            name: self._regrid_da(da)
+            name: self._regrid_da(da, keep_attrs)
             for name, da in obj.data_vars.items()
             if set(self.src_dims) <= set(da.dims)
         }
-        return xr.Dataset(data, coords={**self._kept_coords(obj), **self.tgt_coords})
+        out = xr.Dataset(data, coords={**self._kept_coords(obj), **self.tgt_coords})
+        if keep_attrs:
+            out.attrs.update(obj.attrs)
+        return out

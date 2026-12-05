@@ -50,7 +50,7 @@ A variable called `mask` in the target dataset excludes points where it is 0. `r
 
 ## Differences from xESMF
 
-- No `periodic` argument: 1D grids are periodic in longitude, except with `location="cell"` and explicit `lon_b`. 2D grids are never periodic.
+- `periodic` is detected instead of being a required choice: a 1D source grid is treated as periodic in longitude if its longitudes cover the full circle, so a regional grid is not wrapped around. Pass `periodic=True` or `periodic=False` to override. 2D grids are never periodic.
 - No `locstream` input, weight files (`filename`, `reuse_weights`) or `skipna`.
 - `dnn` needs an explicit distance, for example `yacpy.dnn(search_distance_type=yac.DNNSearchDistanceType.FIXED, search_distance=0.5)`.
 - The defaults of `rbf` and `spmap` gave poor results on a global test field; tune their parameters.

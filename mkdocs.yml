@@ -27,7 +27,8 @@ nav:
   - Installation: installation.md
   - Methods and xESMF: methods.md
   - Examples:
-      - Basic usage and curvilinear grids: examples/example.ipynb
+      - Rectilinear grids: examples/rectilinear_grid.ipynb
+      - Basic usage and curvilinear grids: examples/curvilinear_example.ipynb
       - yacpy vs xESMF: examples/benchmark_xesmf.ipynb
   - API reference: api.md
 
