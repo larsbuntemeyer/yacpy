@@ -1,13 +1,11 @@
-"""Interpolation methods; each function mirrors the matching ``yac.InterpolationStack.add_*``.
+"""Interpolation steps corresponding to methods in ``yac.core.InterpolationStack``.
 
-Arguments are passed through to YAC unchanged. Several steps can be chained in
-``build_stack``; YAC tries them in order and later steps act as fallbacks for
-targets earlier steps could not fill.
+Arguments use the yacpy/YAC Core names and are translated to Core's interpolation
+configuration. Several steps can be chained in ``build_stack``; YAC tries them
+in order and later steps act as fallbacks for targets earlier steps could not fill.
 """
+
 from dataclasses import dataclass, field
-
-import yac
-
 
 @dataclass(frozen=True)
 class Step:
@@ -16,7 +14,9 @@ class Step:
     kwargs: dict = field(default_factory=dict)
 
     def apply(self, stack):
-        getattr(stack, f"add_{self.method}")(*self.args, **self.kwargs)
+        from ._core import _core_step
+
+        _core_step(stack, self)
 
 
 def average(*args, **kwargs):
@@ -81,11 +81,11 @@ def user_file(*args, **kwargs):
 
 
 def build_stack(method):
-    """Turn a ``Step``, a sequence of ``Step`` or a ``yac.InterpolationStack`` into a stack."""
-    if isinstance(method, yac.InterpolationStack):
-        return method
-    steps = [method] if isinstance(method, Step) else list(method)
-    stack = yac.InterpolationStack()
-    for step in steps:
-        step.apply(stack)
-    return stack
+    """Turn a ``Step`` or sequence of steps into a YAC Core interpolation stack.
+
+    An existing ``yac.core.InterpolationStack`` can also be passed through unchanged.
+    """
+
+    from ._core import build_core_stack
+
+    return build_core_stack(method)
