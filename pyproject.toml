@@ -8,10 +8,11 @@ version = "0.0.1"
 description = "xESMF-style regridding of xarray data using YAC interpolation weights"
 requires-python = ">=3.9"
 # yac itself is installed from conda-forge together with its native libraries.
-dependencies = ["numpy", "scipy", "xarray"]
+dependencies = ["mpi4py", "numpy", "xarray"]
 
 [project.optional-dependencies]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material", "mkdocstrings[python]", "mkdocs-jupyter"]
+test = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

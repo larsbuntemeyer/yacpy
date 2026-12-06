@@ -3,7 +3,7 @@
 `yacpy` needs the YAC library and its Python bindings. They are installed from conda-forge (Many big thanks to [Joseph H Kennedy](https://github.com/jhkennedy) for making this possible) together with YAxt and MPI, so create a conda environment first:
 
 ```bash
-conda create -n yac -c conda-forge yac yaxt numpy scipy xarray
+conda create -n yac -c conda-forge yac yaxt mpi4py numpy xarray
 conda activate yac
 ```
 
@@ -18,7 +18,6 @@ pip install -e . --no-deps
 Check that it works:
 
 ```python
-import yac
 import yacpy
 ```
 
@@ -27,7 +26,7 @@ import yacpy
 The example notebooks use a few more packages:
 
 ```bash
-conda install -n yac -c conda-forge xesmf matplotlib cartopy pandas pooch netcdf4 cftime
+conda install -n yac -c conda-forge scipy xesmf matplotlib cartopy pandas pooch netcdf4 cftime
 ```
 
 `xesmf` is only needed for the comparison notebook, and `pooch`, `netcdf4` and `cftime` only for the `rasm` demo data.

@@ -6,14 +6,13 @@
 
 | xESMF method | yacpy | `location` | Note |
 |---|---|---|---|
-| `bilinear` | `yacpy.average(yac.AverageReductionType.AVG_BARY)` | `"corner"` | YAC has no bilinear method; barycentric weights are the closest. |
+| `bilinear` | `yacpy.average("AVG_BARY")` | `"corner"` | YAC has no bilinear method; barycentric weights are the closest. |
 | `nearest_s2d` | `yacpy.nnn()` | `"corner"` | |
 | `conservative` | `yacpy.conservative()` | `"cell"` | Needs cell bounds. |
 
-Other YAC methods are available too: `average`, `dnn`, `ncc`, `rbf`, `hcsbb`, `spmap`, `creep`, `fixed`, `check` and `user_file`. See the [API reference](api.md) for the arguments, which are passed on to YAC unchanged.
+Other YAC methods are available too: `average`, `dnn`, `ncc`, `rbf`, `hcsbb`, `spmap`, `creep`, `fixed`, `check` and `user_file`. See the [API reference](api.md) for the arguments, which yacpy translates into YAC Core configuration.
 
 ```python
-import yac
 import yacpy
 
 regridder = yacpy.Regridder(src, tgt, yacpy.nnn())
@@ -34,7 +33,7 @@ regridder = yacpy.Regridder(src, tgt, [yacpy.average(), yacpy.creep()])
 
 ## Interpolation stacks
 
-The `method` argument of `Regridder` is a YAC *interpolation stack*: an ordered list of methods. All target points go to the first method, and the points it cannot handle go to the next one, until the end of the stack. A single method is a stack of one. The [interpolation stacks example](examples/interpolation_stacks.ipynb) builds the four stacks of the YAC documentation, from `yacpy` methods and from the YAML of the YAC documentation (`yac.InterpolationStack.from_string_yaml`). It also notes two differences: YAC 3.22.1 rejects `enforced_conservation` for second-order conservative remapping, and `spread_distance` of `spmap` is in radians in Python but in degrees in YAML.
+The `method` argument of `Regridder` is a YAC *interpolation stack*: an ordered list of methods. All target points go to the first method, and the points it cannot handle go to the next one, until the end of the stack. A single method is a stack of one. `yacpy.build_stack` turns the method helpers into a YAC Core stack. You can also construct one directly with `yac.core.InterpolationStack` and `yac.core.InterpMethodConfig`; MCI `yac.InterpolationStack` objects cannot be passed to the Core backend. The [interpolation stacks example](examples/interpolation_stacks.ipynb) demonstrates both routes and reproduces the stacks from YAC's docs. It also notes that YAC 3.22.1 rejects `enforced_conservation` for second-order conservative remapping and that Python Core `spmap` distances are radians, while YAC YAML uses degrees.
 
 ## Where the data live
 
@@ -63,6 +62,6 @@ A variable called `mask` in the target dataset excludes points where it is 0. `r
 
 - `periodic` is detected instead of being a required choice: a 1D source grid is treated as periodic in longitude if its longitudes cover the full circle, so a regional grid is not wrapped around. Pass `periodic=True` or `periodic=False` to override. 2D grids are never periodic.
 - No `locstream` input, weight files (`filename`, `reuse_weights`) or `skipna`.
-- `dnn` needs an explicit distance, for example `yacpy.dnn(search_distance_type=yac.DNNSearchDistanceType.FIXED, search_distance=0.5)`.
+- `dnn` needs an explicit distance for node/edge targets, for example `yacpy.dnn(search_distance_type="FIXED", search_distance=0.5)`.
 - The defaults of `rbf` and `spmap` gave poor results on a global test field; tune their parameters.
-- Only one YAC instance can exist per process. `Regridder` releases it once the weights have been read, so regridders can be created one after the other.
+- YAC Core initializes MPI and YAxt when first imported. Do not initialize the MCI `yac.YAC` interface in the same process.
