@@ -14,7 +14,7 @@ YAC Core computes and applies the interpolation weights directly; `yacpy` provid
 YAC and YAxt (with the YAC Python bindings) come from conda-forge:
 
 ```bash
-conda create -n yac -c conda-forge yac yaxt mpi4py numpy xarray
+conda create -n yac -c conda-forge yac yaxt numpy xarray
 conda activate yac
 pip install -e . --no-deps
 ```

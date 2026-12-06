@@ -12,7 +12,7 @@ def _get_core():
         importlib.import_module("mpi4py.MPI")
     except ImportError as exc:
         raise ImportError(
-            "yacpy's YAC Core backend requires mpi4py built against the same MPI as YAC."
+            "The YAC Core Python bindings must provide mpi4py built against the same MPI as YAC."
         ) from exc
     return importlib.import_module("yac.core")
 
