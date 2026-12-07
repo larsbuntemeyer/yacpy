@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import xarray as xr
 
 import yacpy
@@ -80,12 +81,15 @@ def test_source_mask_and_domain_edge_mask_are_applied():
     tgt = xr.Dataset(coords={"lat": [0.0, 1.0, 2.0], "lon": [0.0, 1.0, 2.0]})
 
     masked_source = yacpy.Regridder(src, tgt, yacpy.nnn())(src.t)
-    domain_edge = yacpy.Regridder(
-        src.drop_vars("mask"),
-        tgt,
-        yacpy.nnn(),
-        post_mask_source="domain_edge",
-    )(src.t)
+    with pytest.warns(
+        FutureWarning, match="post_mask_source='domain_edge' is deprecated"
+    ):
+        domain_edge = yacpy.Regridder(
+            src.drop_vars("mask"),
+            tgt,
+            yacpy.nnn(),
+            post_mask_source="domain_edge",
+        )(src.t)
 
     assert masked_source.values[1, 1] != values[1, 1]
     np.testing.assert_array_equal(domain_edge.values, np.full((3, 3), values[1, 1]))

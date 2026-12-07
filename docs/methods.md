@@ -56,7 +56,7 @@ Target points that no source point covers are NaN. xESMF needs `unmapped_to_nan=
 
 A variable called `mask` in the target dataset excludes points where it is 0. `regridder.target_mask()` returns 1 where a target point receives data, similar to `xe.smm.gen_mask_from_weights`.
 
-`post_mask_source="domain_edge"` removes the weights of the outermost source points, which stops nearest-neighbour interpolation from extrapolating beyond a regional source grid.
+`post_mask_source="domain_edge"` is deprecated. YAC Core applies it as a source mask before computing weights; it does not remove computed weights and may not prevent extrapolation with unbounded `nnn`. Prefer a distance-limited method such as `dnn(search_distance_type="FIXED", search_distance=...)`; the fixed search distance is in radians.
 
 ## Differences from xESMF
 

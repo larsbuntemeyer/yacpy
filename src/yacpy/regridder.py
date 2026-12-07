@@ -112,9 +112,10 @@ class Regridder:
         nearest-neighbour) or at the cell centres (``"cell"``, what xESMF does for
         conservative). ``conservative`` requires ``"cell"``.
     post_mask_source : {None, "domain_edge"}, default None
-        With ``"domain_edge"``, the weights of the outermost source points are removed after
-        they are computed. This stops nearest-neighbour interpolation from extrapolating beyond
-        a regional source grid, at the cost of losing the data at the edge. Same as in xESMF.
+        Deprecated. ``"domain_edge"`` masks the outermost source points before computing
+        weights; it does not remove weights afterward and may not prevent extrapolation with
+        unbounded nearest-neighbour methods. Use a distance-limited method such as
+        ``dnn(search_distance_type="FIXED", search_distance=...)`` instead.
     periodic : bool, optional
         Whether the 1D source grid wraps around in longitude, like ``periodic`` in xESMF. By
         default this is detected: a grid is periodic if its longitudes cover the full circle.

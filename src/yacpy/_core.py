@@ -1,5 +1,6 @@
 """YAC Core grid construction and weight generation for xarray grids."""
 import importlib
+import warnings
 
 import numpy as np
 import xarray as xr
@@ -255,6 +256,15 @@ def _grid_and_field(core, name, ds, location, periodic=None, post_mask_source=No
 
 def compute_weights(src, tgt, method, location="corner", periodic=None, post_mask_source=None):
     """Construct YAC Core grids and compute an in-memory interpolation object."""
+    if post_mask_source == "domain_edge":
+        warnings.warn(
+            "post_mask_source='domain_edge' is deprecated and will be removed in a future release. "
+            "It masks edge source locations before weight computation and does not prevent "
+            "extrapolation by unbounded nearest-neighbour methods. Use a distance-limited method "
+            "such as dnn(search_distance_type='FIXED', search_distance=...) instead.",
+            FutureWarning,
+            stacklevel=3,
+        )
     core = _get_core()
     stack = build_core_stack(method, core)
     src_grid, src_field = _grid_and_field(core, "yacpy_source", src, location, periodic, post_mask_source)
