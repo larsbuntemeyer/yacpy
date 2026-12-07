@@ -68,6 +68,10 @@ Notes:
 - `rbf` and `spmap` defaults give poor results on the test data; tune their parameters.
 - `yacpy` uses YAC Core; do not initialize YAC's higher-level MCI `yac.YAC` interface in the same process.
 
+## References
+
+Hanke, M., Dreier, N.-A., Redler, R., and Piacentini, A.: YAC v3.19.0: scalable online interpolation and flexible coupling for Earth system models, EGUsphere [preprint], https://doi.org/10.5194/egusphere-2026-5008, 2026.
+
 ## AI assistance
 
 AI was used to inspect the YAC Python API and to translate it into an interface similar and familiar to [xESMF](https://xesmf.readthedocs.io). The work was done with GitHub Copilot in VS Code (Claude Sonnet 5.5).
