@@ -9,6 +9,13 @@ from .methods import Step
 
 
 def _get_core():
+    """Import YAC Core after loading the matching MPI runtime through mpi4py.
+
+    In the tested MPICH environment, importing ``yac.core`` without first importing
+    ``mpi4py.MPI`` caused an MPI finalization error at process shutdown. This ordering
+    avoids that error.
+    """
+
     try:
         importlib.import_module("mpi4py.MPI")
     except ImportError as exc:
